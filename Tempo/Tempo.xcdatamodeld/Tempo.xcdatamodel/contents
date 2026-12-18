@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<model type="com.apple.IDECoreDataModeler.DataModel" documentVersion="1.0" lastSavedToolsVersion="26000" systemVersion="25A" minimumToolsVersion="Automatic" sourceLanguage="Swift" userDefinedModelVersionIdentifier="">
+    <entity name="PendingOperation" representedClassName="NSManagedObject" syncable="YES">
+        <attribute name="operacionId" attributeType="String"/>
+        <attribute name="tipoOperacion" attributeType="String"/>
+        <attribute name="negocioId" attributeType="String"/>
+        <attribute name="entidadId" attributeType="String"/>
+        <attribute name="payloadJSON" attributeType="Binary"/>
+        <attribute name="creadoEn" attributeType="Date" usesScalarValueType="NO"/>
+        <attribute name="intentos" attributeType="Integer 32" defaultValueString="0" usesScalarValueType="YES"/>
+        <attribute name="sincronizado" attributeType="Boolean" defaultValueString="NO" usesScalarValueType="YES"/>
+        <attribute name="ultimoError" optional="YES" attributeType="String"/>
+        <uniquenessConstraints><uniquenessConstraint><constraint value="operacionId"/></uniquenessConstraint></uniquenessConstraints>
+    </entity>
+    <entity name="CachedTurno" representedClassName="NSManagedObject" syncable="YES">
+        <attribute name="turnoId" attributeType="String"/>
+        <attribute name="empleadoId" attributeType="String"/>
+        <attribute name="negocioId" optional="YES" attributeType="String"/>
+        <attribute name="fechaInicio" attributeType="Date" usesScalarValueType="NO"/>
+        <attribute name="payloadJSON" attributeType="Binary"/>
+    </entity>
+</model>

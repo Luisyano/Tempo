@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>FirebaseAppDelegateProxyEnabled</key>
+	<false/>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Tempo necesita tu ubicación al marcar asistencia para comprobar la geozona del negocio.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Tempo permite adjuntar notas de voz a solicitudes.</string>
+</dict>
+</plist>

@@ -1,0 +1,11 @@
+.DS_Store
+__MACOSX/
+xcuserdata/
+*.xcuserstate
+DerivedData/
+.build/
+Tempo/GoogleService-Info.plist
+.firebase/
+firebase-debug.log
+firestore-debug.log
+rules-tests/node_modules/

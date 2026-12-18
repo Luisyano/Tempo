@@ -1,0 +1,1245 @@
+Tempo — Documento de traspaso técnico
+
+Fuente: repositorio github.com/Luisyano/ProyectoMV2 ,commit dd33a79 (6-dic-2026), 105
+
+archivos, 102 . swift ,~8 500 lineas.
+
+Alcance: solo lo que esta en GitHub. Lo que no esta se marca ? requiere verificacién: App/ ,
+Features/Seguridad/ , Features/Solicitudes/ , Features/Turnos/ , Reportes/Views/ ,
+Assets.xcassets , Info.plist , el proyecto de Xcode y el modelo de Core Data. Tampoco se pudo
+
+mirar la consola de Firebase: lo que depende de ella va como requiere verificacié6n manual. No se
+
+propone cambiar la arquitectura ni el disefio. Las mejoras opcionales estan marcadas como tales.
+
+1. Resumen ejecutivo
+
+Tema Estado
+
+Rutas de Firestore ( FirestorePaths ) Correctas: las 12 colecciones coinciden con las de
+Firebase
+
+Nombres de campos (camelCase) Modelos y datos usan la misma convencion
+
+Modelos vs. datos reales % Turno, Empleado y Solicitud fallardn al decodificar
+(§6.1)
+
+Vistas vs. ViewModels X 19 de 24 vistas son estaticas; las que si tienen
+ViewModel no lo llaman o usan IDs falsos
+
+Légica de dominio (marcacion, puntualidad, Solida, con bugs puntuales (§3.2)
+
+validador, outbox)
+
+Backend ( firestore.rules , X Archivos vacios en el repo
+
+firebase. json , indices)
+
+Tests X 5 archivos de 0 bytes
+
+Por qué la app no muestra datos de Firestore (en orden de probabilidad)
+
+1.
+
+IDs de ejemplo escritos a mano: tres vistas usan negocioId: "1111" (y empleadoId: "7777" ).
+El negocio reales 11111111-1111-1111-1111-111111111111 , asi que las consultas apuntan a
+negocios/1111/,.. , que no existe.
+
+Las vistas no llaman al ViewModel: EmpleadosListView y PanelAdminView nunca ejecutan
+cargarEmpleados() / observarDia() .
+
+Las vistas pintan datos de ejemplo: MisTurnosView , MarcarAsistenciaView ,
+DisponibilidadView y ExcepcionesView leende PreviewData o de arreglos fijos.
+
+Decodificacion fallida: aunque se corrijan 1-3, los documentos de turnos , empleados y
+solicitudes notraen negociold / fechaFin , que los modelos exigen.
+
+Firebase sin configurar a tiempo: TempoApp nollamaa FirebaseSetup (§3.1, El).
+2. Arbol del proyecto
+
+Leyenda: {J presente con cddigo- A\ presente pero con datos simulados o no conectada a un
+ViewModel - & cddigo correcto pero nadie lo usa todavia- & resto de UIKit/plantilla Xcode - & vacio
+(0 bytes) - 9 no esta en GitHub.
+
+text
+
+ProyectoMV2/ (raiz del repo = contenido del target Tempo + TempoTests)
+L- Core/
+[- Design/
+[// Components/
+[— JornadaProgressView. swift
+
+|
+
+| OfflineBanner.swift
+
+| TempoAvatar. swift
+
+| TempoBadge. swift
+
+| -& TempoButton. swift
+
+| TempoCard. swift
+
+| TempoEmptyState. swift
+| -] TempoErrorBanner.swift
+
+| TempoLoadingView. swift
+
+| | TempoSectionHeader . swift
+| | TempoTextField. swift
+
+| = TurnoCard. swift
+
+| \— WeekStripView. swift
+
+“— Theme/
+
+SSSR
+
+| TempoColors. swift
+F— TempoMetrics. swift
+“— TempoTypography. swift
+[/- Errors/
+| -] TempoError+Mensaje.swift
+| “= TempoError.swift
+- Firebase/
+| | FirebaseSetup. swift
+| = FirestorePaths. swift
+[// Models/
+| — Asistencia. swift
+| |— AuditoriaEntry. swift
+| | Disponibilidad. swift
+| -& Empleado. swift
+| F& EmpleadoPrivado. swift
+| -— Enums. swift
+| |— Feriado. swift
+| [/~ Incidencia. swift
+|
+|
+|
+|
+kK
+|
+|
+|
+|
+kK
+|
+|
+|
+
+kK
+
+|
+_
+
+re
+
+--— Marcacion. swift
+
+[— Negocio. swift
+
+f— Solicitud. swift
+
+“— Turno.swift
+Navigation/
+
+[— AdminTabView. swift
+
+-— AppRoute. swift
+
+[// EmpleadoTabView. swift
+“— Router. swift
+Persistence/
+
+[— AgendaCache. swift
+
+[/_ PersistenceController.swift
+“— SyncOutbox. swift
+Preview/
+
+\— PreviewData. swift
+Services/
+
+| AuditoriaService. swift
+[+ BiometricService. swift
+[- LocationService. swift
+| MediaService. swift
+
+| NetworkMonitor. swift
+“— NotificationService. swift
+Util/
+
+— Dates. swift
+
+}— Extensions. swift
+
+L— ViewState.swift
+Validation/
+
+“— ValidadorTurnos. swift
+
+Features/
+
+ke
+
+Asistencia/
+/~ Views/
+| [  AsistenciaDiaView. swift
+
+| [ CorreccionSheet. swift
+
+| f-— EntradaRegistradaView. swift
+
+| [— ExcepcionesView. swift
+
+| [/ HistorialAsistenciaView. swift
+| F  InicioEmpleadoView. swift
+
+| / MarcacionManualSheet. swift
+
+| MarcarAsistenciaView. swift
+
+| MarcarSheet.swift
+
+| [ MisTurnosView. swift
+
+| — PanelAdminView. swift
+
+--— AsistenciaRepository.swift
+
+BS4888 SB 484% SSSS SASS
+
+SSA
+
+N
+
+NEPXPPPPPEPPEPE
+|
+|
+|
+|
+|
+|
+|
+kK
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+|
+kK
+|
+|
+|
+|
+|
+|
+|
+ke
+|
+|
+|
+|
+
+L— AsistenciaViewModel. swift
+
+-— CalculadorPuntualidad. swift
+t— CorreccionService. swift
+
+[+ GeozonaValidator. swift
+
+-[-— MaquinaMarcacion. swift
+
+— MarcarService. swift
+
+“— PanelAdminViewModel. swift
+Empleados/
+
+/- Views/
+
+| AusenciasView. swift
+
+| [  DisponibilidadView. swift
+| [& EmpleadoDetalleView. swift
+| [ EmpleadoFormView. swift
+
+| [/ EmpleadoOnboardingView. swift
+| [& EmpleadosListView. swift
+
+| [ FotoPicker. swift
+
+| \— PerfilView. swift
+
+[/ DisponibilidadViewModel. swift
+| EmpleadoRepository.swift
+
+— EmpleadosViewModel. swift
+Negocio/
+
+[/~ Views/
+
+| & GeozonaPickerView. swift
+
+|  NegocioConfigView. swift
+
+| OnboardingFlowiew. swift
+| “— TiposTurnoView. swift
+
+| NegocioRepository. swift
+
+“— OnboardingViewModel. swift
+Notificaciones/
+
+t— Views/
+
+| “— NotificacionesPermisoView. swift
+-— EventListenerService. swift
+“— NotificationScheduler. swift
+Reportes/
+
+f— CSVBuilder.swift
+
+| ReporteRepository.swift
+
+“— ReportesViewModel. swift
+
+L- TempoTests/
+
+kK
+kK
+kK
+kK
+
+—
+
+CalculadorPuntualidadTests.swift
+CsVBuilderTests.swift
+MaquinaMarcacionTests. swift
+SolicitudEstadoTests. swift
+ValidadorTurnosTests. swift
+
+SSSR 4EA
+
+SSNEPPPE SBSSPPPPPPPEPE
+
+NSS #45
+
+xKXKXXX
+L-— AppDelegate. swift
+
+FL ContentView. swift
+
+[- firebase. json
+
+[LK firestore.indexes.json
+[LK firestore.rules
+
+[/ SceneDelegate. swift
+L-- TempoApp. swift
+
+“— ViewController.swift
+
+RNARXXXNR
+
+Lo que el equipo tiene pero NO esta en GitHub (segtin el arbol que compartieron)
+
+Ruta Estado
+
+App/AppContainer.swift , RootRouter.swift , SessionStore.swift ? Criticos: de aqui sale el
+negociold delasesién
+
+Features/Seguridad/* (Login, Auth, CrearCuentaService, 2
+InactivacionService, RegistroAdminService...)
+
+Features/Solicitudes/* (11 archivos) 2
+
+Features/Turnos/* (TurnoRepository, TurnosViewModel, vistas) ?
+
+Features/Reportes/Views/* ?
+
+Assets.xcassets (incluyeelasset TempoLogo ), Base.lproj , 2
+
+Info.plist
+
+GoogleService-Info.plist ? No subirlo a un repo publico
+
+(ver apéndice)
+
+Tempo.xcodeproj , Package.resolved , Tempo.xcdatamodeld 2
+
+rules-tests/ , README.md ?
+
+Por qué faltan: la subida web de GitHub admite 100 archivos por vez. Sube el resto con GitHub
+Desktopo git add . && git commit -m "completo" && git push.
+3. Errores criticos
+
+3.1 Criticos: impiden ver datos o romper el arranque
+
+#
+
+El
+
+E2
+
+E3
+
+E4
+
+ES
+
+E6
+
+E7
+
+Problema
+
+Firebase no se
+configura antes de
+crear AppContainer
+
+Dos @main enel
+modulo
+
+IDs falsos "1111" /
+Niet
+
+Vistas que no llamana
+su ViewModel
+
+Modelos exigen
+campos que no existen
+en Firestore
+
+Pantalla de marcar
+desconectada
+
+Router() serecreaen
+cada render
+
+Archivo / linea
+
+TempoApp.swift:6-8
+
+TempoApp.swift:3 , AppDelegate.swift:12
+
+EmpleadosListView. swift:5 ,
+DisponibilidadView. swift:5 ,
+PanelAdminView.swift:5
+
+EmpleadosListView. swift: 83 ,
+PanelAdminView. swift
+
+Turno.swift , Empleado.swift ,
+Solicitud. swift
+
+MarcarAsistenciaView.swift:16-17, 173,
+245
+
+ContentView.swift:26, 31
+
+E1 — Configurar Firebase antes de todo
+
+Gravedad
+
+Critico
+
+Critico (verificar: sien tu
+
+copia local compila, tu
+AppDelegate locales
+
+distinto del de GitHub)
+
+Critico
+
+Critico
+
+Critico
+
+Critico
+
+Importante
+
+@StateObject private var appContainer = AppContainer() se evalua al montar la escena; si
+
+AppContainer toca Auth o Firestore antesde FirebaseApp.configure() ,aparece I-CORO00003 .
+
+Como TempoApp es el punto de entrada, el AppDelegate no corre y nadie llamaa FirebaseSetup .
+swift
+
+import SwiftUI
+
+@main
+
+struct TempoApp: App {
+@UIApplicationDelegateAdaptor (AppDelegate.self) private var appDelegate
+@StateObject private var appContainer: AppContainer
+
+init() {
+FirebaseSetup.configurarSiHaceFalta() // idempotente: tiene guard
+interno
+_appContainer = StateObject(wrappedValue: AppContainer())
+
+var body: some Scene {
+WindowGroup {
+ContentView()
+-environmentObject(appContainer )
+-environmentObject (appContainer .sessionStore)
+.onAppear { appContainer.iniciarSesionListener() }
+
+E2— Un solo punto de entrada
+
+En AppDelegate.swift quita @main (dejalaclase).Con @UIApplicationDelegateAdaptor sigue
+ejecutando FirebaseSetup . Después:
+
+¢ Borra SceneDelegate.swift , ViewController.swift y Base.1lproj/Main.storyboard (?
+requiere verificacion manual: no estan en el repo).
+
+¢ En Info.plist elimina UIApplicationSceneManifest siapuntaa SceneDelegate oal
+storyboard, y borra los métodos de escena de AppDelegate .
+
+¢  ViewController hospeda ContentView() sin environmentObject ; si algun dia se usa, fallaen
+ejecucién.
+E3 + E4— Pasar el negociold real y cargar datos
+
+ContentView yarecibeel negocioId enlaruta( .principalAdmin(let negociold) ). Usalo en vez de
+la constante.
+swift
+
+// ContentView. swift
+
+case .principalAdmin(let negociold):
+AdminTabView(negociold: negociold)
+
+case .principalEmpleado(let negocioId, let empleadoId):
+EmpleadoTabView(negociolId: negocioId, empleadoId: empleadoId)
+
+// AdminTabView. swift
+struct AdminTabView: View {
+let negociold: String
+// «ss
+PanelAdminView(negocioId: negociolId)
+EmpleadosListView(negociolId: negociold)
+
+// EmpleadosListView. swift
+struct EmpleadosListView: View {
+@StateObject private var viewModel: EmpleadosViewModel
+
+init(negociold: String) {
+_viewModel = StateObject(wrappedValue: EmpleadosViewModel(negociold:
+negociold))
+
+t
+var body: some View {
+List(viewModel.empleados) { emp in // reemplaza la fila de ejemplo
+(linea 83)
+
+Text (emp.nombre)
+
+}
+
+.task { await viewModel.cargarEmpleados() }
+
+PanelAdminView debe llamara
+
+viewModel .observarDia(desde: hasta: turnosDelDia:toleranciaMinutos:) en .onAppear .
+DisponibilidadView yallamaa cargar() , pero la lista de dias (linea 61) lee
+PreviewData.disponibilidadMock :cambialaa viewModel.disponibilidad .El adminId /
+empleadoId salende SessionStore (9 no verificable).
+
+Diagnéstico mientras se corrige: los ViewModels tragan el error con un mensaje genérico. Agrega
+temporalmente print("% cargarEmpleados:", error) encada catch .Unerror de
+decodificacién indica exactamente qué campo falta.
+
+ES — Alinear modelos con los datos (ver tabla en §6.1)
+Opcién A (recomendada, 3 lineas): hacer opcionales los campos que no existen en los documentos
+creadosamano. fechaFin soloseconstruyeen PreviewData y yaexiste fechaFinCalculada .
+
+swift
+
+// Turno. swift
+var negociold: String? // antes String
+var fechaFin: Date? // antes Date
+
+// Empleado.swift y Solicitud.swift
+var negociold: String? // antes String
+
+Opcion B: agregar los campos a los documentos en la consola. Aun asi conviene la A, porque el
+negociold yaestden laruta.
+
+E6 — Conectar la pantalla de marcar
+
+Hoy el bot6n principal tiene el closure vacio, el tile de Face ID solo pone identidadVerificada = true y
+usa PreviewData . La biometria real ya ocurre dentro de MarcarService
+( BiometricService.autenticar ), asi que el tile debe ser solo un indicador.
+swift
+
+struct MarcarAsistenciaView: View {
+let turno: Turno
+let negocio: Negocio
+let empleadolId: String
+@ObservedObject var viewModel: AsistenciaViewModel
+
+private var siguienteTipo: TipoMarcacion? { viewModel.accionesPermitidas. first
+
+}
+private var botonConfirmarEntrada: some View {
+TempoButton(titulo: "Confirmar y marcar", estilo: .primarioGradiente,
+iconoSistema: “arrow.right.circle.fill") {
+guard let tipo = siguienteTipo else { return }
+Task {
+await viewModel.marcar(turno: turno, negocio: negocio, empleadoId:
+empleadold,
+tipo: tipo, metodo: .ubicacion)
+}
+}
+}
+private func enviarRespaldoManual() {
+guard let tipo = siguienteTipo else { return }
+Task {
+await viewModel.marcar(turno: turno, negocio: negocio, empleadold:
+empleadold,
+tipo: tipo, metodo: .manual, motivoManual:
+motivoManual )
+mostrandoRespaldoManual = false
+}
+}
+}
+
+Ademas: mostrar viewModel.mensajeError , deshabilitar el bot6n con viewModel.estaMarcando ,y
+llamar a viewModel.observarTurno(turnoId:descansoHabilitado:) alaparecer. Iconos invalidos:
+"edit_note" (linea 262) y "login" son nombres de Material, no SF Symbols. Usa
+"square.and.pencil" y "arrow.right.circle.fill".
+
+E7 — Conservar el Router
+swift
+
+struct ContentView: View {
+@StateObject private var router = Router()
+
+I] ws.
+
+AdminTabView(negociolId: negociolId).environmentObject(router)
+3.2 Importantes: légica de marcaci6n
+
+# Problema Donde Arreglo
+Li = fechaRecepcionServidor MarcarService.swift:115 , Ver cédigo abajo
+usa la hora del dispositivo; | AsistenciaRepository.swift:133-
+el serverTimestamp() 137
+nunca se ejecuta
+L2 Sepuedemarcarentradaa MarcarService.marcar Ventana de marcacion
+cualquier hora (queda
+«puntual»)
+L3__ Sin conexion y fuera de MarcarService.swift:81 Task { try? await .. } sin await
+
+zona, try? await
+registrarIncidencia
+espera hasta reconectar y
+la UI queda en «marcando»
+
+L4 Cancelar o fallar la BiometricService. swift , Capturar LAError
+biometria lanza error: la MarcarService. swift :98-110
+rama que registra la
+incidencia (linea ~102) es
+inalcanzable; no se
+distingue «cancelado» de
+
+«fallido»
+LS Lacorreccién exige que la CorreccionService. swift Nueva funcion
+marcacion ya exista; el registrarMarcacionOlvidada
+caso real (salida olvidada)
+no tiene marcacién
+L6 Permiso de ubicacién: pide —LocationService. swift Esperar
+permiso y locationManagerDidChangeAuthorization
+
+requestLocation() al
+instante, fallala primera
+vez; sin chequeo de
+
+horizontalAccuracy
+
+L7 — setData(merge: ) AsistenciaRepository.swift:68 Regla de Firestore (§7)
+sobrescribe una entrada ya
+registrada; el id fijo no
+evita duplicados
+# Problema Donde Arreglo
+
+L8 Lapuntualidad se calcula MarcarService. swift Marcar sospechosa si difiere del servidor;
+con el reloj del teléfono recalculo del admin
+swift
+
+// \1 — MarcarService.swift:115
+fechaRecepcionServidor: nil, // el servidor lo pone
+
+// \1 — AsistenciaRepository.swift (diccionarioMarcacion)
+dict["fechaRecepcionServidor"] = FieldValue.serverTimestamp() // siempre, también
+al sincronizar offline
+
+// L\2 — MarcarService.swift, después de validarMarcacion
+if tipo == .entrada {
+let desde = turno.fechaInicio.addingTimeInterval(-60 * 60) // 60 min antes
+guard ahora >= desde, ahora <= turno.fechaFinCalculada else {
+throw TempoError.datosInvalidos("AUn no puedes marcar este turno.")
+
+// \3 — MarcarService.swift:81 y :102
+Task { try? await asistenciaRepository.registrarIncidencia(/* .. */) }
+
+3.3 Otras observaciones (importantes)
+
+¢ Lecturas de mas en Firestore: escucharAsistenciasDelDia ( AsistenciaRepository.swift:93 )
+y ReporteRepository.swift:28 leen toda lacoleccién asistencias y filtran en el cliente. Con el
+plan gratuito se gastan lecturas rapido. Agrega un campo fecha ( yyyy-MM-dd ) al documento de
+asistencia y consultacon whereField .
+
+¢ Servicios sin arrancar: nadie llamaa MarcarService.sincronizarPendientes() ,niusa
+AgendaCache , NotificationScheduler ni EventListenerService .Lacola offline guarda pero
+nunca envia.
+
+¢ Notificaciones: EventListenerService soloreaccionaa .modified ( linea 34 ),asiquenoavisa
+de «solicitud recibida» ( .added ); al admin nunca le llega nada (no estaen participantesIds );y
+muestra el enum crudo ( pendiente_administrador ). NotificationScheduler Ilamaa
+cancelarTodasLasPendientes() , que borra también otros recordatorios.
+
+¢ Cuenta huérfana: EmpleadoRepository.darDeAltaEmpleado crea la cuenta en Auth antes del
+batch . Siel batch falla, queda una cuenta sin perfil.
+
+¢ Core Data: PersistenceController abre un modelo «Tempo» con las entidades CachedTurno y
+PendingOperation yhace fatalError sinoexiste.  Verificar Tempo.xcdatamodeld .
+
+¢ Perfil: el interruptor «Face ID al marcar» ( PerfilView.swift:6, 337) esun @State quenose
+guarda ni hace nada, y contradice el texto «obligatoria».
+4. Errores que ya aparecen en consola
+
+Mensaje Diagnéstico Qué hacer
+[FirebaseCore][I-CORO00003] Confirmado por el cédigo: TempoApp noconfigura Aplicar E1
+The default Firebase app has Firebase antes de crear AppContainer (E1).
+not yet been configured AppContainer @ noestd en el repo, pero algo toca
+Firebase al arrancar.
+No image named 'TempoLogo' Seusaen TempoLoadingView. swift: 20 . Apéndice B
+found in asset catalog Assets.xcassets @ noestden el repo, asi que
+requiere verificacién manual: casi seguro falta el
+Image Set.
+nw_connection_copy_.. y Mensajes del framework de red enelsimulador;son _Ignorar salvo
+setsockopt SO_CONNECTION_IDLE _ruido conocido y casi siempre inofensivos. No se que las llamadas
+failed puede confirmar desde el cédigo. a Firestore fallen
+
+de verdad
+
+5. Tareas pendientes priorizadas
+
+Criticas (sin esto no se puede demostrar)
+
+1. Subir todo el cédigo a GitHub (§2) y resolver E2 hasta compilar limpio.
+2. E1(configurar Firebase) y E7 (Router).
+3. E3+E4:pasarel negociold real; cargar empleados y panel desde ViewModels.
+4. ES: alinear modelos con los datos.
+5. E6:conectar la pantalla de marcar (el criterio de aceptacién de la demo depende de ella).
+6. Poblar la base: usuarios de prueba con Auth + Firestore (apéndice C).
+7. Escribir firestore.rules , firebase.json y firestore.indexes. json (§7).
+Importantes
+8. L1-L8 de marcacion, y arrancar la sincronizacion offline ( sincronizarPendientes al volver la red).
+9. Conectar el resto de pantallas asus ViewModels: MisTurnosView , InicioEmpleadoView ,
+HistorialAsistenciaView , ExcepcionesView , AsistenciaDiaView , CorreccionSheet (hoy
+simulacon asyncAfter ).
+10. Campo fecha enasistencias y consultas por rango.
+11. Arrancar EventListenerService y NotificationScheduler ;arreglar .added y el texto.
+12. Tests minimos: MaquinaMarcacion , CalculadorPuntualidad , ValidadorTurnos .
+13. Asset TempoLogo , README.md , claves de privacidad en Info.plist .
+Opcionales
+14. Unificar zona horaria (el validador usa la del negocio; Dates usa la del dispositivo).
+15.
+
+16.
+17.
+
+18.
+
+Colores de turno: los tiposTurno en Firestore traen #F5C242 / #7E5AF8 / #4544C4 ,perolaapp
+usa amarillo / coral / azul fijos ( TempoColors.turno* ). Elegir una fuente.
+
+Dates.claveDia creaun DateFormatter en cada llamada (cachear).
+
+asFirestoreDictionary() usa JSONEncoder :no usarlo con modelos que tengan Date (se
+guardaria un numero, noun Timestamp ).
+
+La documentaci6n del proyecto dice @0bservable ; el cédigo usa ObservableObject . Funciona
+igual, solo documentarlo.
+
+6. Coherencia entre capas
+
+6.1 Modelos vs. datos reales de Firestore
+
+Modelo Campos requeridos que noaparecenen Resultado
+Firestore
+Negocio —( telefono , administradorId ,
+
+zonaHoraria , configuracion ,
+tiposTurno coinciden)
+
+Turno negociold , fechaFin X Decodificacion falla
+Empleado negociold %€ Decodificacién falla
+Solicitud negociold %& Decodificacion falla
+Asistencia / — (los 6 campos obligatorios de (verificar que estado use
+Marcacion Marcacion si estan) sin_marcar / en_curso /
+
+en_descanso / completa )
+
+Feriado, Incidencia, —
+AuditoriaEntry
+UsuarioCuenta — (existe solo el de Carlos) para Carlos
+EmpleadoPrivado —( correo obligatorio, edad opcional)
+DocumentoMedia -
+( audios )
+DocumentoMedia formato , propietariold , % Requiere verificacién manual
+( fotos ) tamanioBytes siel documento solo tiene
+archivo
+
+Valores de enums a verificar en la consola (si un texto no coincide exactamente, falla el documento
+completo): estado deturno(borrador , publicado, editado , cancelado ,
+requiere_reasignacion ), estado decuenta( activo / inactivo ), diaSemana (lunes ...
+miercoles sintilde... domingo ), metodo ( ubicacion / manual ), estado de solicitud
+( pendiente_companero , pendiente_administrador , aprobada,...).
+
+6.2 Repositorios vs. modelos
+
+Repositorio
+
+EmpleadoRepository
+
+NegocioRepository
+
+AsistenciaRepository
+
+ReporteRepository
+
+TurnoRepository ,
+SolicitudRepository ,
+AuthRepository , UsuarioRepository
+
+Coherencia
+
+Escribe Empleado , UsuarioCuenta y EmpleadoPrivado
+con setData(from:) yauditoriaen un batch. A\ Cuenta de
+Auth huérfana si falla el batch
+
+Usa asFirestoreDictionary() en modelos sin fechas
+(correcto)
+
+Diccionarios con Timestamp explicito. A\ L1,L7 y lecturas de
+mas
+
+A\ Lee todas las asistencias; la consultacon empleadoId +
+
+rangode fechaInicio exige indice compuesto (§7)
+
+? No estan en GitHub
+6.3 ViewModels vs. vistas, y vistas vs. ViewModels
+ViewModel éQuién lo usa? Problema
+
+EmpleadosViewModel EmpleadosListView Id falso, nunca Ilamaa
+cargarEmpleados() , lalistaes fija
+
+PanelAdminViewModel PanelAdminView Id falso, nunca llamaa
+observarDia() , filas fijas «Carlos
+Mendoza»
+
+DisponibilidadViewModel DisponibilidadView Carga con ids falsos; la lista de dias
+lee PreviewData
+
+AsistenciaViewModel MarcarAsistenciaView Nose llamaa marcar() ;se usa
+(declarado) PreviewData
+OnboardingViewModel nadie ( OnboardingFlowView Sin conectar
+es estatica)
+ReportesViewModel 2 vistas de reportesnoestan —
+SolicitudesViewModel , 2 _
+
+TurnosViewModel , AuthViewModel
+
+Las 19 vistas estaticas (sin ViewModel, repositorio ni servicio) estan marcadas con A\ en el arbol.
+
+7. Backend
+
+7.1 Estado de los archivos
+
+Archivo Estado Qué debe contener
+firestore.rules & Obytes Reglas de seguridad (borrador abajo)
+firebase.json & Obytes Ver abajo
+firestore.indexes. json & 0 bytes Ver abajo
+Reglas publicadas en la Requiere verificacién Si estan en «modo de prueba» caducan a los 30
+consola manual dias
+
+7.2 Colecciones usadas por el cédigo vs. existentes
+
+Las 12 coinciden: usuarios , negocios/{id}/{empleados, empleadosPrivado, turnos, solicitudes,
+asistencias, incidencias, feriados, auditoria, fotos, audios} .Rutas y nombres
+( empleadosPrivado en camelCase) son correctos.
+
+7.3 Indices necesarios
+
+json
+{
+"indexes": [
+{
+"collectionGroup": "turnos",
+"queryScope": "COLLECTION",
+"fields": [
+{ "fieldPath": "empleadoId", "order": "ASCENDING" },
+{ "fieldPath": "fechaInicio", "order": "ASCENDING" }
+]
+}
+
+1,
+"fieldOverrides": []
+
+(Cubre ReporteRepository ;si TurnoRepository @ consulta por rango, Xcode mostrard en consola el
+enlace para crear cada indice faltante.)
+
+json
+
+{ "firestore": { "rules": "firestore.rules", "indexes": "firestore.indexes.json" }
+
+}
+
+7.4 Borrador de firestore.rules — sin probar
+
+Hay que validarlo con el emulador ( rules-tests/ ). Supone que el registro del administrador crea
+negocios/{id} y usuarios/{uid} en un mismo batch ( RegistroAdminService Q).
+
+rules_version = '2';
+service cloud.firestore {
+match /databases/{db}/documents {
+
+function auth() { return request.auth != null; }
+
+function perfil() { return
+get(/databases/$(db)/documents/usuarios/$(request.auth.uid)).data; }
+
+function delNegocio(n) { return auth() && perfil().negocioId == n &&
+perfil().estado == 'activo'; }
+
+function esAdmin(n) { return delNegocio(n) && perfil().rol == 'administrador';
+
+function soyYo(uvid) { return auth() && request.auth.uid == vid; }
+match /usuarios/{uid} {
+allow read: if soyYo(uid)
+I] (auth() && perfil().rol == 'administrador' && perfil().negocioId ==
+resource.data.negociold) ;
+allow create: if auth() && (
+(soyYo(uid) && request.resource.data.rol == 'administrador'
+&&
+getAfter (/databases/$ (db) /documents/negocios/$(request.resource.data.negociold)).da
+ta.administradorId == uid)
+|| (request.resource.data.rol == 'empleado' &&
+esAdmin(request.resource.data.negociold)));
+allow update: if (soyYo(uid)
+&&
+request.resource.data.diff(resource.data) .affectedKeys().hasOnly(['debeCambiarPassw
+ord']))
+|| (auth() && esAdmin(resource.data.negociold));
+
+match /negocios/{n} {
+allow create: if auth() && request.resource.data.administradorId ==
+request.auth.uid;
+allow read: if delNegocio(n);
+allow update: if esAdmin(n);
+
+match /empleados/{id} {
+
+allow read: if delNegocio(n);
+
+allow create, delete: if esAdmin(n);
+
+allow update: if esAdmin(n) || (soyYo(id) && delNegocio(n)
+
+&& request. resource.data.diff(resource.data).affectedKeys()
+.hasOnly(['disponibilidad', 'notasDisponibilidad', 'updatedAt']));
+
+}
+match /empleadosPrivado/{id} {
+
+allow read: if esAdmin(n) || (soyYo(id) && delNegocio(n));
+
+allow write: if esAdmin(n);
+
+}
+
+match /turnos/{id} { allow read: if delNegocio(n); allow write: if
+esAdmin(n); }
+
+match /feriados/{id} { allow read: if delNegocio(n); allow write: if
+esAdmin(n); }
+
+match /solicitudes/{id} {
+allow read: if esAdmin(n) || (delNegocio(n) && request.auth.uid in
+resource.data.participantesIds) ;
+allow create: if delNegocio(n) && request.resource.data.solicitanteId ==
+
+request. auth. uid;
+allow update: if esAdmin(n) || (delNegocio(n) && request.auth.uid in
+
+resource.data.participantesIds) ;
+
+}
+
+match /asistencias/{turnoId} {
+// resource == null cuando el documento an no existe (primer check-in)
+allow read: if esAdmin(n)
+I] (delNegocio(n) && (resource == null || resource.data.empleadoId ==
+
+request.auth,uid));
+
+allow create: if delNegocio(n) && request.resource.data.empleadoId ==
+request.auth.uid;
+
+// PENDIENTE: impedir que se sobrescriba una marcacién ya registrada (L7)
+
+allow update: if esAdmin(n) || (delNegocio(n) && resource.data.empleadolId
+== request.auth.uid) ;
+
+3
+
+match /incidencias/{id} {
+allow create: if delNegocio(n) && request.resource.data.empleadoId ==
+request.auth.uid;
+allow read: if esAdmin(n);
+}
+match /auditoria/{id} {
+allow create: if delNegocio(n) && request.resource.data.usuariold ==
+request.auth.uid;
+allow read: if esAdmin(n); // sin update ni delete: solo se crea
+}
+match /fotos/{id} { allow read: if delNegocio(n); allow write: if esAdmin(n)
+[| soyYo(id); }
+match /audios/{id} {
+allow read: if delNegocio(n);
+allow create: if delNegocio(n) && request.resource.data.propietariold ==
+request.auth.uid;
+
+3
+8. Archivos vacios 0 incompletos
+
+Archivo
+firestore.rules
+
+firebase.json / firestore
+
+. indexes. json
+
+MarcarSheet. swift
+
+CalculadorPuntualidadTests.swift
+
+MaquinaMarcacionTests. swift
+
+ValidadorTurnosTests. swift
+
+SolicitudEstadoTests. swift
+
+CSVBuilderTests. swift
+
+ExcepcionesView , AsistenciaDiaView ,
+InicioEmpleadoView , etc.
+
+Estado Deberiacontener
+
+x
+x
+
+9. Recomendaciones para el equipo
+
+Qué hacer primero (en este orden):
+
+§7.4
+
+§7.3
+
+Hoja de marcar (el disefio usa
+MarcarAsistenciaView ). Reutilizar
+esa vista 0 borrar el archivo
+
+Dentro del limite, tardanza, justo en el
+
+limite, salida pendiente
+
+Secuencia valida e invalida, descanso
+activado/desactivado
+
+Solapamiento, descanso minimo,
+pasado, ausencia
+
+Transiciones de la maquina de
+estados (@ el archivo fuente no esta)
+
+BOM UTF°8 y escape de comas y
+comillas
+
+Existen, pero con datos fijos
+
+1. Subir todo a GitHub y que todos clonen desde ahi; parar de pasar ZIPs.
+
+np wYN
+
+Cada persona conecta sus vistas (E3/E4 como patrén) en su rama.
+Después, marcacion (E6 + L1-L3) y reglas de seguridad.
+
+éCritico?
+Si
+
+Si (para
+desplegar)
+
+No
+
+Importante
+
+Importante
+
+Importante
+
+Opcional
+
+Opcional
+
+Importante
+
+Una sola persona aplica E1, E2 y E7 y confirma que compila limpio. Los demas esperan ese commit.
+Crear los usuarios de prueba (apéndice C) y comprobar que el login lleva al panel correcto.
+
+Qué no tocar: Core/Models sin avisar al resto, los nombres de campo de Firestore (todo el equipo y las
+reglas dependen de ellos), FirestorePaths , MaquinaMarcacion y CalculadorPuntualidad (légica
+
+correcta, falta solo usarla).
+Qué recortar si el tiempo aprieta: importacién de Excel, monitoreo de region, grabacion de nota de voz,
+
+pantalla de tardanzas, reportes de mas de un tipo, y las correcciones por el empleado (LS). El nucleo de la
+
+demo es: login > turnos > solicitud con aprobacién > marcar > panel.
+
+10. Convenciones del proyecto
+
+Tema
+
+Carpetas
+
+Inyeccién de
+
+dependencias
+
+Vista — ViewModel
+
+Repositorio >
+Firestore
+
+Errores
+
+Tema
+
+Escrituraen
+
+Firestore
+
+Nombres
+
+Convencién
+
+Core/ (compartido: Design, Models, Services, Persistence, Validation, Util) y
+
+Features/<Médulo>/ con Views/ y los archivos de ldgica al lado
+
+Por inicializador con valores por defecto ( init(negocioId:, repository: = ..) );
+
+facilita pruebas
+
+@MainActor final class ..ViewModel: ObservableObject , @Published ; un
+ViewModel por pantalla; la vista crea el suyo con @StateObject
+
+Un repositorio por entidad, recibe negocioId ,usasolo FirestorePaths ;los
+
+servicios transversales viven en Core/Services
+
+TempoError (+ mensajeUsuario );los ViewModels exponen mensajeError:
+String?
+
+TempoColors , TempoTypography , TempoMetrics ycomponentes Tempo* ;no
+escribir colores ni medidas sueltas
+
+Diccionarios con Timestamp explicitoo setData(from:) ; auditoria dentro del mismo
+batch
+
+Cédigo y campos en espafiol, camelCase; enumscon rawValue ensnake_case donde
+
+ya existe ( requiere_reasignacion )
+11. Apéndice técnico
+
+A. Comandos ttiles
+
+bash
+
+# Limpiar DerivedData
+rm -rf ~/Library/Developer/Xcode/DerivedData
+
+# Resolver paquetes y compilar desde terminal
+
+xcodebuild -resolvePackageDependencies -project Tempo.xcodeproj
+
+xcodebuild -project Tempo.xcodeproj -scheme Tempo \
+-destination 'platform=i0S Simulator,name=iPhone 15' build
+
+# Tests
+xcodebuild test -project Tempo.xcodeproj -scheme Tempo \
+-destination 'platform=i0S Simulator ,name=iPhone 15'
+
+# Firebase CLI
+
+firebase login
+
+firebase deploy --only firestore:rules, firestore: indexes
+firebase emulators:start --only firestore,auth
+
+B. Configurar Firebase en un entorno nuevo y agregar TempoLogo
+1. En laconsola de Firebase: Configuracion del proyecto — Tus apps — iOS (el Bundle ID debe
+coincidir con el de Xcode) > descargar GoogleService-Info.plist .
+2. Arrastrarloalacarpeta Tempo en Xcode, con Copy items ifneeded y el target Tempo marcado.
+
+3. Agregar elpaquete firebase-ios-sdk (Swift Package Manager) con FirebaseAuth y
+FirebaseFirestore .
+
+4. Confirmaren Info.plist : NSLocationWhenInUseUsageDescription ,
+NSFaceIDUsageDescription y NSMicrophoneUsageDescription (nota de voz). 9 Requiere
+verificacién manual.
+
+5. Nosubir GoogleService-Info.plist aun repo publico; compartirlo por un canal privado y
+afiadirloal .gitignore .
+
+6. Asset dellogo: abrir Assets.xcassets > +~ Image Set>renombrara TempoLogo ~ arrastrar el
+PNG del logo (Single Scale). Seleccionar el catalogo > File Inspector > Target Membership >
+marcar Tempo .
+
+C. Crear un empleado de prueba a mano
+
+Firestore no crea documentos al leerlos: aparecen cuando alguien los escribe. E] camino normal es la
+pantalla de alta del administrador ( darDeAltaEmpleado ), que crea todo en un batch. Sise hace en la
+consola:
+
+1. Authentication — Agregar usuario (correo y contrasefia) > copiar el UID.
+2. usuarios/{UID} : email (string), rol = "empleado", estado = "activo", negocioId =
+"41111111-1111-1111-1111-111111111111" , debeCambiarPassword = true (boolean),
+creadoPor (UID deladmin), createdAt (timestamp).
+
+3. negocios/{negocioId}/empleados/{UID} : nombre, cargo, telefono, estado = "activo",
+disponibilidad = array vacio, ausencias = array vacio, fechaAlta (timestamp), negocioId
+(string, opcional si se aplica E5).
+
+4. negocios/{negocioId}/empleadosPrivado/{UID} : correo (string), edad (number, opcional).
+
+Los documentos de Firestore deben usar exactamente los tipos que esperan los modelos: Timestamp
+parafechas, number para duracionHoras y version, boolean para los indicadores.

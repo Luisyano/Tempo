@@ -1,0 +1,227 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function signedIn() { return request.auth != null; }
+    function self(uid) { return signedIn() && request.auth.uid == uid; }
+    function userPath(uid) { return /databases/$(db)/documents/usuarios/$(uid); }
+    function businessPath(n) { return /databases/$(db)/documents/negocios/$(n); }
+    function profile() { return get(userPath(request.auth.uid)).data; }
+    function member(n) {
+      return signedIn() && exists(userPath(request.auth.uid)) &&
+        profile().negocioId == n && profile().estado == 'activo';
+    }
+    function ready(n) { return member(n) && profile().debeCambiarPassword == false; }
+    function admin(n) { return ready(n) && profile().rol == 'administrador'; }
+    function ownerAfter(n) {
+      return signedIn() && getAfter(businessPath(n)).data.administradorId == request.auth.uid &&
+        getAfter(userPath(request.auth.uid)).data.negocioId == n &&
+        getAfter(userPath(request.auth.uid)).data.rol == 'administrador' &&
+        getAfter(userPath(request.auth.uid)).data.estado == 'activo';
+    }
+
+    match /usuarios/{uid} {
+      allow get: if self(uid) || admin(resource.data.negocioId);
+      allow list: if admin(resource.data.negocioId);
+      allow create: if signedIn() && request.resource.data.estado == 'activo' &&
+        ((self(uid) && request.resource.data.rol == 'administrador' &&
+          request.resource.data.debeCambiarPassword == false && ownerAfter(request.resource.data.negocioId)) ||
+          (admin(request.resource.data.negocioId) && request.resource.data.rol == 'empleado' &&
+           request.resource.data.debeCambiarPassword == true));
+      allow update: if
+        (self(uid) && resource.data.estado == 'activo' &&
+         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['debeCambiarPassword']) &&
+         request.resource.data.debeCambiarPassword == false) ||
+        (admin(resource.data.negocioId) && resource.data.rol == 'empleado' &&
+         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['estado','debeCambiarPassword']) &&
+         request.resource.data.estado in ['activo','inactivo']);
+    }
+
+    match /negocios/{n} {
+      allow create: if signedIn() && request.resource.data.administradorId == request.auth.uid &&
+        ownerAfter(n);
+      allow get: if ready(n);
+      allow update: if admin(n) && request.resource.data.administradorId == resource.data.administradorId;
+
+      match /empleados/{uid} {
+        allow read: if ready(n);
+        allow create: if admin(n) && getAfter(userPath(uid)).data.negocioId == n &&
+          getAfter(userPath(uid)).data.rol == 'empleado';
+        allow update: if admin(n) ||
+          (ready(n) && self(uid) && request.resource.data.diff(resource.data).affectedKeys()
+           .hasOnly(['disponibilidad','notasDisponibilidad','updatedAt']));
+      }
+
+      match /empleadosPrivado/{uid} {
+        allow read: if admin(n) || (ready(n) && self(uid));
+        allow create, update: if admin(n);
+      }
+
+      // Calendar reads are restricted to published/edited shifts for employees.
+      match /turnos/{id} {
+        allow read: if admin(n) || (ready(n) && resource.data.estado in ['publicado','editado']);
+        allow create, update, delete: if admin(n);
+      }
+      match /feriados/{id} {
+        allow read: if ready(n);
+        allow create, update, delete: if admin(n);
+      }
+
+      match /solicitudes/{id} {
+        function participant() {
+          return ready(n) && request.auth.uid in resource.data.participantesIds;
+        }
+        function pending() {
+          return resource.data.estado in ['pendiente_companero','pendiente_administrador'];
+        }
+        function changedOnly(fields) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(fields); }
+        function validReassignment(reasignacion, origen, destino) {
+          let turno = get(/databases/$(db)/documents/negocios/$(n)/turnos/$(reasignacion.turnoId)).data;
+          return reasignacion.empleadoOriginalId == origen && reasignacion.empleadoNuevoId == destino &&
+            turno.empleadoId == origen && turno.version == reasignacion.versionTurno &&
+            turno.estado in ['publicado','editado'] && turno.fechaInicio > request.resource.data.fechaLimite;
+        }
+        allow read: if admin(n) || participant();
+        allow create: if ready(n) && profile().rol == 'empleado' &&
+          request.resource.data.negocioId == n &&
+          request.resource.data.solicitanteId == request.auth.uid &&
+          request.resource.data.companeroId != request.auth.uid &&
+          request.resource.data.participantesIds.size() == 2 &&
+          request.auth.uid in request.resource.data.participantesIds &&
+          request.resource.data.companeroId in request.resource.data.participantesIds &&
+          get(userPath(request.resource.data.companeroId)).data.negocioId == n &&
+          get(userPath(request.resource.data.companeroId)).data.estado == 'activo' &&
+          request.resource.data.estado == 'pendiente_companero' &&
+          request.resource.data.tipo in ['cobertura','intercambio'] &&
+          ((request.resource.data.tipo == 'cobertura' && request.resource.data.reasignaciones.size() == 1) ||
+            (request.resource.data.tipo == 'intercambio' && request.resource.data.reasignaciones.size() == 2)) &&
+          validReassignment(request.resource.data.reasignaciones[0], request.auth.uid, request.resource.data.companeroId) &&
+          (request.resource.data.tipo == 'cobertura' ||
+           validReassignment(request.resource.data.reasignaciones[1], request.resource.data.companeroId, request.auth.uid)) &&
+          request.resource.data.motivoTexto is string && request.resource.data.motivoTexto.size() > 0 &&
+          request.resource.data.fechaLimite > request.time;
+        allow update: if ready(n) && pending() && (
+          ((admin(n) || participant()) && request.time > resource.data.fechaLimite &&
+            request.resource.data.estado == 'vencida' && changedOnly(['estado','fechaVencimiento'])) ||
+          (request.time <= resource.data.fechaLimite && (
+            (participant() && request.auth.uid == resource.data.companeroId &&
+              resource.data.estado == 'pendiente_companero' &&
+              request.resource.data.estado in ['pendiente_administrador','rechazada_companero'] &&
+              changedOnly(['estado','fechaRespuestaCompanero'])) ||
+            (participant() && request.auth.uid == resource.data.solicitanteId &&
+              request.resource.data.estado == 'cancelada' && changedOnly(['estado','fechaCancelacion'])) ||
+            (admin(n) && resource.data.estado == 'pendiente_administrador' &&
+              request.resource.data.estado in ['aprobada','rechazada_administrador'] &&
+              request.resource.data.decididoPor == request.auth.uid &&
+              changedOnly(['estado','decididoPor','fechaDecisionAdmin','justificacionRechazo']))
+          ))
+        );
+      }
+
+      match /asistencias/{turnoId} {
+        function shift() { return get(/databases/$(db)/documents/negocios/$(n)/turnos/$(turnoId)).data; }
+        function ownShift() { return ready(n) && shift().empleadoId == request.auth.uid &&
+          shift().estado in ['publicado','editado']; }
+        // Ninguna marcación exige biometría. El booleano histórico se conserva
+        // para compatibilidad con documentos y marcaciones pendientes de versiones anteriores.
+        function validMark(m) {
+          return m is map && m.biometriaConfirmada is bool &&
+            m.fechaRecepcionServidor == request.time &&
+            m.fechaHoraDispositivo is timestamp && m.registradoOffline is bool &&
+            (m.registradoOffline || (m.fechaHoraDispositivo >= request.time - duration.value(10, 'm') &&
+                                     m.fechaHoraDispositivo <= request.time + duration.value(2, 'm'))) &&
+            ((m.metodo == 'ubicacion' && m.dentroGeozona == true) ||
+              (m.metodo == 'manual' && m.motivoManual is string && m.motivoManual.size() > 0)) &&
+            !('correccion' in m);
+        }
+        function validNew() {
+          return request.resource.data.marcaciones.keys().hasOnly(['entrada']) &&
+            request.resource.data.marcaciones.keys().hasAll(['entrada']) &&
+            validMark(request.resource.data.marcaciones.entrada) &&
+            request.resource.data.estado == 'en_curso' &&
+            request.resource.data.marcaciones.entrada.fechaHoraDispositivo >= shift().fechaInicio - duration.value(1, 'h') &&
+            request.resource.data.marcaciones.entrada.fechaHoraDispositivo <= shift().fechaInicio + duration.value(int(shift().duracionHoras * 3600), 's');
+        }
+        // Primera entrada omitida: solo el administrador del negocio, con
+        // un turno real y una auditoría nueva en la misma transacción.
+        function validAdminNew() {
+          let t = shift();
+          let m = request.resource.data.marcaciones.entrada;
+          let auditId = 'omision_entrada_' + turnoId;
+          let auditPath = /databases/$(db)/documents/negocios/$(n)/auditoria/$(auditId);
+          let audit = getAfter(auditPath).data;
+          return t.estado in ['publicado','editado'] && t.fechaInicio <= request.time &&
+            request.resource.data.empleadoId == t.empleadoId &&
+            request.resource.data.keys().hasOnly(['empleadoId','estado','fecha','marcaciones','puntual','minutosTardanza','toleranciaAplicada']) &&
+            request.resource.data.fecha is string &&
+            request.resource.data.estado == 'en_curso' &&
+            request.resource.data.marcaciones.keys().hasOnly(['entrada']) &&
+            m.keys().hasOnly(['fechaHoraDispositivo','fechaRecepcionServidor','registradoOffline','metodo','dentroGeozona','biometriaConfirmada','motivoManual','sospechosa']) &&
+            m.metodo == 'manual' && m.dentroGeozona == false &&
+            m.biometriaConfirmada == false && m.registradoOffline == false && m.sospechosa == true &&
+            m.motivoManual is string && m.motivoManual.size() > 0 &&
+            m.fechaRecepcionServidor == request.time && m.fechaHoraDispositivo is timestamp &&
+            m.fechaHoraDispositivo <= request.time &&
+            m.fechaHoraDispositivo >= t.fechaInicio - duration.value(12, 'h') &&
+            m.fechaHoraDispositivo <= t.fechaInicio + duration.value(int(t.duracionHoras * 3600) + 43200, 's') &&
+            !exists(auditPath) && audit.usuarioId == request.auth.uid &&
+            audit.accion == 'registrar_marcacion_omitida' &&
+            audit.entidad == 'asistencia' && audit.entidadId == turnoId &&
+            audit.valorNuevo.tipo == 'entrada' && audit.valorNuevo.motivo is string &&
+            audit.valorNuevo.motivo.size() > 0 && audit.fechaHora == request.time;
+        }
+        function addedMark(key, state) {
+          return ! (key in resource.data.marcaciones) &&
+             request.resource.data.marcaciones.diff(resource.data.marcaciones).affectedKeys().hasOnly([key]) &&
+             key in request.resource.data.marcaciones && validMark(request.resource.data.marcaciones[key]) &&
+             request.resource.data.estado == state;
+        }
+        allow get: if admin(n) || (ready(n) && ((resource == null && ownShift()) ||
+          (resource != null && resource.data.empleadoId == request.auth.uid)));
+        allow list: if admin(n) || (ready(n) && resource.data.empleadoId == request.auth.uid);
+        allow create: if (admin(n) && validAdminNew()) ||
+          (ownShift() && request.resource.data.empleadoId == request.auth.uid &&
+          request.resource.data.keys().hasOnly(['empleadoId','estado','fecha','marcaciones','puntual','minutosTardanza','toleranciaAplicada']) &&
+          validNew());
+        allow update: if admin(n) ||
+          (ownShift() && resource.data.empleadoId == request.auth.uid &&
+           resource.data.estado == 'sin_marcar' && !('entrada' in resource.data.marcaciones) &&
+           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['estado','fecha','marcaciones','puntual','minutosTardanza','toleranciaAplicada']) && validNew()) ||
+          (ownShift() && resource.data.empleadoId == request.auth.uid &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['estado','marcaciones','fecha']) &&
+          'entrada' in resource.data.marcaciones && !('salida' in resource.data.marcaciones) &&
+          ((resource.data.estado == 'en_curso' && !('inicioDescanso' in resource.data.marcaciones) &&
+            get(businessPath(n)).data.configuracion.descansoHabilitado == true && addedMark('inicioDescanso','en_descanso')) ||
+           (resource.data.estado == 'en_descanso' && addedMark('finDescanso','en_curso')) ||
+           (resource.data.estado == 'en_curso' && addedMark('salida','completa'))));
+      }
+
+      match /incidencias/{id} {
+        allow create: if ready(n) && request.resource.data.empleadoId == request.auth.uid;
+        allow read: if admin(n) || (ready(n) && resource.data.empleadoId == request.auth.uid);
+      }
+      match /auditoria/{id} {
+        allow create: if (admin(n) || (ownerAfter(n) && request.resource.data.accion == 'registrar_administrador')) &&
+          request.resource.data.usuarioId == request.auth.uid;
+        allow read: if admin(n);
+      }
+      match /fotos/{uid} {
+        allow read: if ready(n);
+        allow create, update: if admin(n) || (ready(n) && self(uid));
+        allow delete: if admin(n);
+      }
+      match /audios/{id} {
+        function related() {
+          return admin(n) || (ready(n) && request.auth.uid in
+            get(/databases/$(db)/documents/negocios/$(n)/solicitudes/$(id)).data.participantesIds);
+        }
+        allow read: if related();
+        allow create: if (admin(n) || (ready(n) && request.auth.uid in
+          getAfter(/databases/$(db)/documents/negocios/$(n)/solicitudes/$(id)).data.participantesIds)) &&
+          request.resource.data.propietarioId == request.auth.uid &&
+          request.resource.data.archivo is bytes && request.resource.data.archivo.size() <= 900000 &&
+          request.resource.data.duracionSegundos is int && request.resource.data.duracionSegundos >= 1 &&
+          request.resource.data.duracionSegundos <= 60;
+      }
+    }
+  }
+}
